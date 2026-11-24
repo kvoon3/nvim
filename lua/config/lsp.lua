@@ -1,5 +1,18 @@
 -- Native LSP configuration (replaces coc.nvim)
 
+--[[ Every LSP-related float (hover, signature help, x18n popups) goes through
+  vim.lsp.util.open_floating_preview; give them all a plain border unless the
+  caller chose one. ]]
+do
+  local orig = vim.lsp.util.open_floating_preview
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.lsp.util.open_floating_preview = function(contents, syntax, opts)
+    opts = opts or {}
+    opts.border = opts.border or 'single'
+    return orig(contents, syntax, opts)
+  end
+end
+
 local typescript = require 'config.typescript'
 
 vim.api.nvim_create_autocmd('LspAttach', {
