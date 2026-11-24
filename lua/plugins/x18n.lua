@@ -7,9 +7,21 @@ return {
       return {
         lsp = {
           capabilities = require('blink.cmp').get_lsp_capabilities(),
-          --[[ Only start in projects that actually use x18n; the plugin default roots
-            (package.json/.git) would spawn the Node server in every JS project. ]]
-          root_markers = { 'x18n.config.ts', 'x18n.config.yml', 'x18n.config.json' },
+          --[[ The terminal font has no color glyph for the zh-TW flag, so keep
+            the locale codes and skip flags in hover and completion docs. ]]
+          init_options = { showFlags = false },
+          --[[ Use the server's auto-detection: broad project markers start the
+            client, then x18n decides which projects and locales exist. The
+            server stays resident in plain JS roots (an accepted trade). ]]
+          root_markers = {
+            'x18n.config.ts',
+            'x18n.config.yml',
+            'x18n.config.json',
+            'package.json',
+            'composer.json',
+            'Gemfile',
+            '.git',
+          },
           workspace_required = true,
         },
       }
