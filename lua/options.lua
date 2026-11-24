@@ -25,8 +25,25 @@ vim.opt.mousescroll = 'ver:1,hor:1' -- scroll one line/column per mouse wheel ti
 vim.opt.shortmess:append 'A' -- auto-ignore swap files from dead processes
 vim.opt.confirm = true -- ask for confirmation when quitting with unsaved changes
 
--- Buffer management: auto-delete unchanged buffers when hidden
-vim.opt.bufhidden = 'wipe' -- automatically delete buffer when abandoned if unmodified
+local augroup = vim.api.nvim_create_augroup('NvimConfig', { clear = true })
+
+vim.api.nvim_create_autocmd('BufWinEnter', {
+  group = augroup,
+  callback = function(args)
+    if vim.bo[args.buf].buftype ~= '' then
+      vim.bo[args.buf].bufhidden = 'wipe'
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd('VimEnter', {
+  group = augroup,
+  callback = function()
+    vim.cmd 'clearjumps'
+  end,
+})
+
+vim.g.netrw_fastbrowse = 2
 
 -- 24-bit color: Neovim auto-detects it from terminfo only, so terminals that keep TERM=xterm-256color
 -- (herdr panes over kitty) would silently drop to 256 colors and disable image icons.
