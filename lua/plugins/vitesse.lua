@@ -37,6 +37,13 @@ return {
         highlights.Visual = { bg = selection }
         highlights.VisualNOS = { bg = selection }
 
+        --[[ `transparent` strips NormalFloat's background, and eagle, blink's
+        docs, LSP hover and the x18n popups all inherit it. Restore the theme's
+        elevated surface exactly so the eagle hover matches the blink menu.
+        FloatBorder stays untouched: eagle replaces that global group on every
+        hover, and a border background also leaks into ufo's fold preview. ]]
+        highlights.NormalFloat = { fg = colors.fg_float, bg = colors.bg_float }
+
         highlights.MiniStatuslineModeNormal = { fg = colors.bg, bg = colors.green, bold = true }
         highlights.MiniStatuslineModeInsert = { fg = colors.bg, bg = colors.blue, bold = true }
         highlights.MiniStatuslineModeVisual = { fg = colors.bg, bg = colors.magenta, bold = true }
