@@ -43,7 +43,7 @@ end, { desc = 'Toggle file explorer' })
 vim.keymap.set('n', "<c-'>", ':q<CR>')
 
 vim.keymap.set('n', '<c-s>', ':w<CR>')
-vim.keymap.set('n', '<leader>p', function()
+vim.keymap.set('n', '<D-p>', function()
   Snacks.picker.files()
 end, { desc = 'Find files' })
 vim.keymap.set('n', '<leader>ff', function()
@@ -86,14 +86,15 @@ require('cmdr').add {
 -- Command palette --
 -----------------
 
+-- Cmd+Shift+P (macOS/VSCode); avoid C-S-p — Kitty uses it as a multi-key prefix.
 local function command_palette()
   require('cmdr').show()
 end
-vim.keymap.set('n', '<leader>P', command_palette, { desc = 'Command palette' })
+vim.keymap.set('n', '<D-S-p>', command_palette, { desc = 'Command palette' })
 vim.keymap.set('n', '<leader>cc', command_palette, { desc = 'Command palette' })
 
 -- cmdr items do not accept a range, so leave visual mode before opening the picker.
-vim.keymap.set('x', '<leader>P', '<Esc><Cmd>lua require("cmdr").show()<CR>', { desc = 'Command palette' })
+vim.keymap.set('x', '<D-S-p>', '<Esc><Cmd>lua require("cmdr").show()<CR>', { desc = 'Command palette' })
 vim.keymap.set('x', '<leader>cc', '<Esc><Cmd>lua require("cmdr").show()<CR>', { desc = 'Command palette' })
 
 vim.keymap.set({ 'n', 'x' }, '<leader>y', '"+y', { desc = 'Yank to system clipboard' })
