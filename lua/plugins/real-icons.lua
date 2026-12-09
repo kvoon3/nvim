@@ -4,13 +4,12 @@ real-icons discovers any installed VS Code icon theme, so the Catppuccin
 extension needs no adapter: its four flavours show up as packs named
 "Catppuccin <Flavour>". All we add is the light/dark pairing.
 
-Icons render through the Kitty Graphics Protocol. Herdr wipes the outer
-terminal identity from every pane (TERM_PROGRAM=herdr, no KITTY_WINDOW_ID), so
-real-icons cannot auto-detect images there and would fall back to glyphs. ]]
-local herdr = vim.env.HERDR_ENV == '1' or vim.env.TERM_PROGRAM == 'herdr'
-
+File icons use mini.icons glyphs (OpenMono Nerd, 1 cell) in every terminal,
+including Kitty, Ghostty, and Herdr. backend = 'disabled' keeps the image
+renderer gated so this file can go back to (herdr and 'kitty' or 'auto')
+without deleting the rest of the spec. ]]
 local function backend()
-  return herdr and 'kitty' or 'auto'
+  return 'disabled'
 end
 
 --[[ Icons paint into ~2 cells. Catppuccin draws 1.5px strokes at 16x16, so a
