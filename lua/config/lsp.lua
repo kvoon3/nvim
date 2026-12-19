@@ -15,6 +15,9 @@ end
 
 local typescript = require 'config.typescript'
 
+-- Defined with the Oxlint/Oxfmt helpers below, used by the attach callback.
+local register_on_save
+
 vim.api.nvim_create_autocmd('LspAttach', {
   group = vim.api.nvim_create_augroup('UserLspConfig', {}),
   callback = function(ev)
@@ -63,6 +66,10 @@ vim.api.nvim_create_autocmd('LspAttach', {
           vim.lsp.buf.format { async = false }
         end,
       })
+    end
+
+    if client.name == 'oxlint' or client.name == 'oxfmt' then
+      register_on_save(ev.buf)
     end
   end,
 })
@@ -200,43 +207,62 @@ local function filter_stylistic_diagnostics(err, result, ctx, config)
   return publish_diagnostics(err, result, ctx, config)
 end
 
---[[ Oxlint (>= 1.77) dropped `workspace/executeCommand oxc.fixAll`;
-  lspconfig's :LspOxlintFixAll is now a dead command (server logs `Unknown command oxc.fixAll`).
-  The working mechanism is textDocument/codeAction `source.fixAll.oxc`.
-  Its first response is computed against stale state and drops overlapping fixes,
-  so loop: each pass re-requests after applying, until the server returns no edits. ]]
+--[[ Oxlint's own `oxc.fixAll` command applies every safe fix server-side and
+  answers with one workspace/applyEdit, so the old codeAction/apply/wait loop is
+  gone. It is a request, so wait for its response: the server sends the edit
+  before answering, and BufWritePre must not return before Neovim has applied it
+  to the buffer it is about to write. ]]
 local function oxlint_fix_all(bufnr)
   local client = vim.lsp.get_clients({ bufnr = bufnr, name = 'oxlint' })[1]
   if not client then
     return
   end
-  local uri = vim.uri_from_bufnr(bufnr)
-  for _ = 1, 5 do
-    local params = {
-      textDocument = { uri = uri },
-      range = {
-        start = { line = 0, character = 0 },
-        ['end'] = { line = vim.api.nvim_buf_line_count(bufnr) - 1, character = 0 },
-      },
-      context = { diagnostics = {}, only = { 'source.fixAll.oxc' } },
-    }
-    local responses = vim.lsp.buf_request_sync(bufnr, 'textDocument/codeAction', params, 2000)
-    local applied_edits = 0
-    for _, res in pairs(responses or {}) do
-      if res.result and #res.result > 0 then
-        local edit = res.result[1].edit
-        local changes = edit.changes and edit.changes[uri]
-        applied_edits = applied_edits + (changes and #changes or 0)
-        vim.lsp.util.apply_workspace_edit(edit, client.offset_encoding or 'utf-16')
-      end
-    end
-    if applied_edits == 0 then
-      break
-    end
-    --[[ The server recomputes diagnostics asynchronously after the buffer change;
-      waiting too short returns the stale fix set and drops overlapping fixes (quotes). ]]
-    vim.wait(300)
+  local done = false
+  client:exec_cmd({
+    title = 'Apply Oxlint automatic fixes',
+    command = 'oxc.fixAll',
+    arguments = { { uri = vim.uri_from_bufnr(bufnr) } },
+  }, { bufnr = bufnr }, function()
+    done = true
+  end)
+  vim.wait(2000, function()
+    return done
+  end)
+end
+
+--[[ Oxfmt's language server formats the buffer; Markdown is skipped because it
+  is prose and Oxfmt would rewrite tables and list markers while writing. ]]
+local function oxfmt_format(bufnr)
+  if vim.bo[bufnr].filetype == 'markdown' then
+    return
   end
+  if not vim.lsp.get_clients({ bufnr = bufnr, name = 'oxfmt' })[1] then
+    return
+  end
+  vim.lsp.buf.format {
+    bufnr = bufnr,
+    async = false,
+    filter = function(client)
+      return client.name == 'oxfmt'
+    end,
+  }
+end
+
+--[[ One BufWritePre per buffer, registered by whichever of the two attaches first:
+  Oxlint fixes first (they can introduce formatting drift), then Oxfmt formats. ]]
+local on_save_registered = {}
+function register_on_save(bufnr)
+  if on_save_registered[bufnr] then
+    return
+  end
+  on_save_registered[bufnr] = true
+  vim.api.nvim_create_autocmd('BufWritePre', {
+    buffer = bufnr,
+    callback = function()
+      oxlint_fix_all(bufnr)
+      oxfmt_format(bufnr)
+    end,
+  })
 end
 
 local servers = {
@@ -303,24 +329,7 @@ local servers = {
   oxlint = {
     handlers = {
       ['textDocument/publishDiagnostics'] = filter_stylistic_diagnostics,
-      --[[ oxlint 1.77+ advertises diagnosticProvider (pull-based); Neovim 0.12 then
-        pulls via textDocument/diagnostic, bypassing publishDiagnostics. Filter there too. ]]
-      ['textDocument/diagnostic'] = function(err, result, ctx)
-        if result and result.kind == 'full' then
-          result.items = filter_lsp_diagnostics(result.items)
-        end
-        return vim.lsp.diagnostic.on_diagnostic(err, result, ctx)
-      end,
     },
-    on_attach = function(_, bufnr)
-      --[[ oxlint_fix_all is synchronous (buf_request_sync), so it completes before nvim writes. ]]
-      vim.api.nvim_create_autocmd('BufWritePre', {
-        buffer = bufnr,
-        callback = function()
-          oxlint_fix_all(bufnr)
-        end,
-      })
-    end,
   },
   oxfmt = {},
 

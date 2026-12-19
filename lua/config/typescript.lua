@@ -79,10 +79,18 @@ function M.vue_ts_plugin_dir()
 end
 
 --[[ tsrs: Rust port of the TypeScript 7 compiler and language server
-  (`mise use -g npm:tsrs`). It speaks the same `--lsp -stdio` protocol as tsgo, so it
-  needs no adapter; Vue keeps ts_ls because @vue/typescript-plugin only exists in the
-  JS tsserver and tsrs runs no content mappers. ]]
-function M.tsrs_path()
+  (`mise use -g npm:tsrs`). The project's own node_modules/.bin/tsrs wins over the
+  global one, matching how the oxlint/oxfmt servers resolve their binaries. It speaks
+  the same `--lsp -stdio` protocol as tsgo, so it needs no adapter; Vue keeps ts_ls
+  because @vue/typescript-plugin only exists in the JS tsserver and tsrs runs no
+  content mappers. ]]
+function M.tsrs_path(root_dir)
+  if root_dir then
+    local local_bin = vim.fs.joinpath(root_dir, 'node_modules', '.bin', 'tsrs')
+    if vim.fn.executable(local_bin) == 1 then
+      return local_bin
+    end
+  end
   local path = vim.fn.exepath 'tsrs'
   return path ~= '' and path or nil
 end
@@ -172,7 +180,7 @@ local function ts_server(bufnr, root_dir)
   if M.tsc_bin(root_dir) then
     return 'tsc'
   end
-  if M.tsrs_path() then
+  if M.tsrs_path(root_dir) then
     return 'tsrs'
   end
   return 'ts_ls'
@@ -192,8 +200,8 @@ function M.tsrs_root_dir(bufnr, on_dir)
   end
 end
 
-function M.tsrs_cmd(dispatchers)
-  local path = assert(M.tsrs_path(), 'tsrs executable not found (mise use -g npm:tsrs)')
+function M.tsrs_cmd(dispatchers, config)
+  local path = assert(M.tsrs_path(config.root_dir), 'tsrs executable not found (mise use -g npm:tsrs)')
   return vim.lsp.rpc.start({ path, '--lsp', '-stdio' }, dispatchers)
 end
 
