@@ -106,6 +106,19 @@ describe('TypeScript LSP configuration', function()
     expect.equality(nil, ts_ls_root)
   end)
 
+  it('points vue_ls at the project TypeScript lib for --tsdk', function()
+    local lib = vim.fs.joinpath(root, 'node_modules', 'typescript', 'lib')
+    vim.fn.mkdir(lib, 'p')
+    vim.fn.writefile({}, vim.fs.joinpath(lib, 'typescript.js'))
+
+    expect.equality(lib, typescript.vue_tsdk(root))
+    expect.equality(nil, typescript.vue_tsdk(nil))
+  end)
+
+  it('returns no tsdk when the project has no TypeScript', function()
+    expect.equality(nil, typescript.vue_tsdk(root))
+  end)
+
   it('sets and clears the configured tsserver path before initialization', function()
     local tsserver = vim.fs.joinpath(root, 'node_modules', 'typescript', 'lib', 'tsserver.js')
     local config = {

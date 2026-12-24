@@ -74,8 +74,93 @@ function M.vue_ts_plugin_dir()
     return vim.fn.glob(pattern, false, true)[1]
   end
 
-  vue_plugin_dir_cache = from_exe() or from_mise() or false
-  return vue_plugin_dir_cache or nil
+  local function resolvable(candidate)
+    --[[ tsserver can only load the plugin if Node resolves it from `candidate`:
+      mise's isolated install keeps `@vue/typescript-plugin` beside, not inside,
+      `@vue/language-server`, so returning the symlink target's dir (which is
+      what `from_exe` yields) is NOT enough — the plugin is simply not there. ]]
+    if not candidate or not vim.uv.fs_stat(vim.fs.joinpath(candidate, 'package.json')) then
+      return false
+    end
+    local probe = table.concat {
+      'try{console.log(require.resolve("@vue/typescript-plugin/package.json",{paths:[',
+      vim.fn.string(candidate),
+      ']}))}catch(e){process.exit(1)}',
+    }
+    return vim.system({ 'node', '-e', probe }, { text = true }):wait().code == 0
+  end
+
+  --[[ Collect separately: `ipairs({nil, dir})` stops at the hole and would skip the fallback. ]]
+  local candidates = {}
+  local exe_dir = from_exe()
+  if exe_dir then
+    table.insert(candidates, exe_dir)
+  end
+  local mise_dir = from_mise()
+  if mise_dir then
+    table.insert(candidates, mise_dir)
+  end
+  local found
+  for _, candidate in ipairs(candidates) do
+    --[[ mise's npm install is symlinked (`3 -> 3.4.3`, `@vue/language-server -> .mise/...`),
+      and Node resolves the plugin from the REAL location only, so the symlinked path
+      fails the probe while its realpath succeeds. ]]
+    for _, path in ipairs { candidate, candidate and vim.uv.fs_realpath(candidate) } do
+      if path and resolvable(path) then
+        found = path
+        break
+      end
+    end
+    if found then
+      break
+    end
+  end
+  vue_plugin_dir_cache = found or false
+  return found
+end
+
+--[[ `vue_ls` must load the PROJECT's TypeScript: its bundled TypeScript 7 has no
+  `server.protocol`, so every request dies reading `protocol` off `undefined`.
+  The server resolves `--tsdk=<dir>` with `require.resolve('./typescript.js', { paths: [<dir>] })`,
+  so the dir has to contain `typescript.js` (i.e. the package's `lib` dir). ]]
+function M.vue_cmd(dispatchers, config)
+  local exe = vim.fn.exepath 'vue-language-server'
+  assert(exe ~= '', 'vue-language-server not found (mise use -g npm:@vue/language-server)')
+  --[[ `cmd` runs before `before_init`, so `root_dir` is the only source here. ]]
+  local args = { exe, '--stdio' }
+  local tsdk = M.vue_tsdk(config.root_dir)
+  if tsdk then
+    table.insert(args, '--tsdk=' .. tsdk)
+  end
+  return vim.lsp.rpc.start(args, dispatchers)
+end
+
+--[[ lspconfig's `vue_ls` handler forwards `tsserver/request` to ts_ls; vim.lsp.config
+  MERGES our `handlers` with lspconfig's `on_init` (nvim 0.12 merges both), so the
+  handler must live in `on_attach` to actually run. ]]
+--[[ lspconfig's `vue_ls` handler forwards `tsserver/request` to ts_ls. It lives in
+  `on_init`, which only runs if the user config keeps lspconfig's default `cmd`:
+  a custom `cmd` function replaces it once `vim.lsp.config` merges both sides, and
+  the handler never registers. So wire it from the first `on_attach` of each client. ]]
+local vue_forwarders = {}
+function M.vue_on_attach(client)
+  if vue_forwarders[client.id] then
+    return
+  end
+  vue_forwarders[client.id] = true
+  local on_init = vim.lsp.config.vue_ls.on_init
+  if on_init then
+    on_init(client)
+  end
+end
+
+--[[ `--tsdk` for `vue_ls`: the project's TypeScript (see the `vue_cmd` comment). ]]
+function M.vue_tsdk(root_dir)
+  if not root_dir then
+    return nil
+  end
+  local lib = vim.fs.joinpath(root_dir, 'node_modules', 'typescript', 'lib')
+  return vim.uv.fs_stat(vim.fs.joinpath(lib, 'typescript.js')) and lib or nil
 end
 
 --[[ tsrs: Rust port of the TypeScript 7 compiler and language server

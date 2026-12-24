@@ -294,6 +294,15 @@ local servers = {
       'vue',
     },
   },
+  --[[ Hybrid mode needs `@vue/typescript-plugin` INSIDE ts_ls, not just `vue_ls`
+    attached: ts_ls parses `.vue` on its own unless the plugin is loaded. The
+    plugin must resolve from `vue_ls`'s own node_modules (mise's isolated install
+    puts it there), and `vue_ls` must load the project's TypeScript (TypeScript 7
+    has no `server.protocol`, so `vue_ls` must not use its bundled one). ]]
+  vue_ls = {
+    cmd = typescript.vue_cmd,
+    on_attach = typescript.vue_on_attach,
+  },
   -- TypeScript 7 language server (Rust); preferred over ts_ls outside Vue projects.
   tsrs = {
     cmd = typescript.tsrs_cmd,
@@ -309,7 +318,6 @@ local servers = {
     before_init = typescript.tsc_before_init,
     filetypes = ts_filetypes,
   },
-  vue_ls = {},
   eslint = {
     settings = {
       rulesCustomizations = vim.tbl_map(function(rule)
