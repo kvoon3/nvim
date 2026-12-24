@@ -31,6 +31,10 @@ for _, ft in ipairs(filetypes) do
         trig = '^([ \t]*)([%w_.$%[%]\'"`]+)%.' .. console_method,
         regTrig = true,
         wordTrig = false,
+        --[[ blink.cmp can only represent this dynamic regex snippet by its raw
+          trigger pattern, so offering it in the menu inserts the pattern text.
+          Keep it out of the menu; LuaSnip can still expand it directly. ]]
+        hidden = true,
         name = 'console.' .. console_method .. ' with expression',
       },
       ls.d(1, function(_, parent)

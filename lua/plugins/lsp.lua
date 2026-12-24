@@ -85,8 +85,34 @@ return {
         ['<C-b>'] = { 'scroll_documentation_up', 'fallback' },
         ['<C-f>'] = { 'scroll_documentation_down', 'fallback' },
         ['<C-Space>'] = { 'show', 'fallback' },
-        --[[ Expand or jump a snippet first, then accept the selection. ]]
-        ['<Tab>'] = { 'snippet_forward', 'select_and_accept', 'fallback' },
+        --[[ Expand or jump an active snippet first, then accept the highlighted
+          item. LSP snippets are accepted as plain text so Tab never starts a
+          placeholder session and the cursor stays at the end of the insertion;
+          use <C-l>/<C-h> to navigate placeholders when a session is active. ]]
+        ['<Tab>'] = {
+          'snippet_forward',
+          function(cmp)
+            local list = require 'blink.cmp.completion.list'
+            local item = list.get_selected_item()
+            if item == nil then
+              return
+            end
+            if item.insertTextFormat == vim.lsp.protocol.InsertTextFormat.Snippet then
+              local text = item.textEdit and item.textEdit.newText or item.insertText
+              local ok, parsed = pcall(require('blink.cmp.sources.snippets.utils').safe_parse, text)
+              if ok and parsed then
+                item.insertTextFormat = vim.lsp.protocol.InsertTextFormat.PlainText
+                if item.textEdit then
+                  item.textEdit.newText = tostring(parsed)
+                else
+                  item.insertText = tostring(parsed)
+                end
+              end
+            end
+            return cmp.accept()
+          end,
+          'fallback',
+        },
         --[[ No fallback: Ctrl-L only jumps snippets and is otherwise swallowed, as before. ]]
         ['<C-l>'] = { 'snippet_forward' },
         ['<C-h>'] = { 'snippet_backward', 'fallback' },
